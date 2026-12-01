@@ -1,0 +1,24 @@
+# Binaries and build outputs
+/bin/
+/dist/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local CAD backups / temp test artifacts
+*.dsn
+*.DSN
+*.brd
+*.BRD
+*.bak
+*.log
+/tmp/
