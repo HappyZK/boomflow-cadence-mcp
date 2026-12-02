@@ -16,15 +16,15 @@
 # ==============================================================================
 
 namespace eval ::BoomFlowMCP {
-    variable version "0.1.0"
+    variable version "0.1.1"
     variable protocolVersion "1"
-    variable started 0
-    variable serverSock ""
-    variable port 0
-    variable instanceId ""
-    variable registryFile ""
-    variable sessionToken ""
-    variable authMode "token"
+    if {![info exists started]} { variable started 0 }
+    if {![info exists serverSock]} { variable serverSock "" }
+    if {![info exists port]} { variable port 0 }
+    if {![info exists instanceId]} { variable instanceId "" }
+    if {![info exists registryFile]} { variable registryFile "" }
+    if {![info exists sessionToken]} { variable sessionToken "" }
+    if {![info exists authMode]} { variable authMode "token" }
     variable clientAuth
     if {![info exists clientAuth]} { set clientAuth [dict create] }
     variable outputBuffer {}
@@ -419,6 +419,44 @@ proc ::BoomFlowMCP::handleInspect {id line} {
             error "Page not found: $pageQ"
         }
 
+        # Build authoritative schematic-level pin->net lookup when include_pins is requested.
+        # In OrCAD Capture (e.g. SPB 17.2+), DboPortInst::GetNet -> GetName frequently returns ""
+        # on multi-part IC pins even when electrically connected to a DboSchematicNet.
+        array unset pinNetById
+        array unset pinNetByRefPin
+        if {$includePins} {
+            if {![catch {set nIter [$targetSch NewNetsIter $st]}]} {
+                while {1} {
+                    set sNet [$nIter NextNet $st]
+                    if {$sNet eq "NULL" || $sNet eq ""} { break }
+                    set sNetName [::BoomFlowMCP::getCString $sNet GetName]
+                    if {$sNetName eq ""} { continue }
+                    if {![catch {set npIter [$sNet NewPortInstsIter $st]}]} {
+                        while {1} {
+                            set nPort [$npIter NextPortInst $st]
+                            if {$nPort eq "NULL" || $nPort eq ""} { break }
+                            set nPortId ""
+                            catch {set nPortId [$nPort GetId $st]}
+                            if {$nPortId ne ""} {
+                                set pinNetById($nPortId) $sNetName
+                            }
+                            set nOwner ""
+                            catch {set nOwner [$nPort GetOwner]}
+                            if {$nOwner ne "NULL" && $nOwner ne ""} {
+                                set oRef [::BoomFlowMCP::getCString $nOwner GetReferenceDesignator]
+                                set oPin [::BoomFlowMCP::getCString $nPort GetPinNumber]
+                                if {$oRef ne "" && $oPin ne ""} {
+                                    set pinNetByRefPin(${oRef}|${oPin}) $sNetName
+                                }
+                            }
+                        }
+                        catch {delete_DboSchematicNetPortInstsIter $npIter}
+                    }
+                }
+                catch {delete_DboSchematicNetsIter $nIter}
+            }
+        }
+
         set partItems {}
         set piIter [$targetPage NewPartInstsIter $st]
         while {1} {
@@ -459,6 +497,15 @@ proc ::BoomFlowMCP::handleInspect {id line} {
                                 set netName [::BoomFlowMCP::getCString $netObj GetName]
                             }
                         }
+                        if {$netName eq ""} {
+                            set pId ""
+                            catch {set pId [$pObj GetId $st]}
+                            if {$pId ne "" && [info exists pinNetById($pId)]} {
+                                set netName $pinNetById($pId)
+                            } elseif {[info exists pinNetByRefPin(${ref}|${pNum})]} {
+                                set netName $pinNetByRefPin(${ref}|${pNum})
+                            }
+                        }
                         lappend pList [format "{\"number\":%s,\"name\":%s,\"net\":%s}" \
                             [::BoomFlowMCP::jsonStr $pNum] [::BoomFlowMCP::jsonStr $pName] [::BoomFlowMCP::jsonStr $netName]]
                     }
@@ -475,12 +522,13 @@ proc ::BoomFlowMCP::handleInspect {id line} {
 
         set pW 0 ; catch {set pW [$targetPage GetPageWidth]}
         set pH 0 ; catch {set pH [$targetPage GetPageHeight]}
+        set pMetric 0 ; catch {set pMetric [$targetPage GetIsMetric]}
         set pWires 0 ; catch {set pWires [$targetPage GetWireCount $st]}
         set pMod 0 ; catch {set pMod [$targetPage IsModified $st]}
-        return [::BoomFlowMCP::buildOk $id [format "{\"scope\":%s,\"design\":%s,\"schematic\":%s,\"page\":%s,\"isModified\":%s,\"width\":%d,\"height\":%d,\"wireCount\":%d,\"partCount\":%d,\"parts\":\[%s\]}" \
+        return [::BoomFlowMCP::buildOk $id [format "{\"scope\":%s,\"design\":%s,\"schematic\":%s,\"page\":%s,\"isModified\":%s,\"width\":%d,\"height\":%d,\"isMetric\":%d,\"wireCount\":%d,\"partCount\":%d,\"parts\":\[%s\]}" \
             [::BoomFlowMCP::jsonStr $scope] [::BoomFlowMCP::jsonStr $dName] \
             [::BoomFlowMCP::jsonStr $targetSchName] [::BoomFlowMCP::jsonStr $targetPageName] \
-            [expr {$pMod ? "true" : "false"}] $pW $pH $pWires [llength $partItems] [join $partItems ","]]]
+            [expr {$pMod ? "true" : "false"}] $pW $pH $pMetric $pWires [llength $partItems] [join $partItems ","]]]
     }
 
     error "Unknown inspect scope: $scope"
@@ -494,10 +542,12 @@ proc ::BoomFlowMCP::handleEvalTcl {id line} {
     }
     set code [::BoomFlowMCP::b64DecodeUtf8 $codeB64]
     set outputBuffer {}
+    set ::errorInfo ""
     set rc [catch {uplevel #0 $code} value]
     set outText [join $outputBuffer "\n"]
     set outputBuffer {}
-    if {$rc != 0} {
+    # Treat both TCL_OK (0) and TCL_RETURN (2, from top-level `return $val`) as success
+    if {$rc != 0 && $rc != 2} {
         set errInfo ""
         if {[info exists ::errorInfo]} { set errInfo $::errorInfo }
         set res [format "{\"ok\":false,\"error_b64\":%s,\"errorInfo_b64\":%s,\"output_b64\":%s}" \
@@ -523,10 +573,11 @@ proc ::BoomFlowMCP::handleRunFile {id line} {
         return [::BoomFlowMCP::buildErr $id "FILE_NOT_FOUND" "Script file not found: $filePath"]
     }
     set outputBuffer {}
+    set ::errorInfo ""
     set rc [catch {uplevel #0 [list source -encoding utf-8 $filePath]} value]
     set outText [join $outputBuffer "\n"]
     set outputBuffer {}
-    if {$rc != 0} {
+    if {$rc != 0 && $rc != 2} {
         set errInfo ""
         if {[info exists ::errorInfo]} { set errInfo $::errorInfo }
         set res [format "{\"ok\":false,\"path\":%s,\"error_b64\":%s,\"errorInfo_b64\":%s,\"output_b64\":%s}" \

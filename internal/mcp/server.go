@@ -12,7 +12,7 @@ import (
 
 const (
 	ServerName       = "boomflow-cadence-mcp"
-	ServerVersion    = "0.1.0"
+	ServerVersion    = "0.1.1"
 	DefaultMCPProto  = "2025-03-26"
 	FallbackMCPProto = "2024-11-05"
 )
@@ -125,7 +125,7 @@ func (s *Server) handleMessage(ctx context.Context, raw []byte) *rpcResponse {
 					"name":    ServerName,
 					"version": ServerVersion,
 				},
-				"instructions": "Universal MCP bridge for Cadence OrCAD Capture (Tcl/DBO) and Allegro PCB Editor (SKILL). Always call cadence_list_instances first, inspect before editing, back up .DSN/.brd files before modifying, and use capture_save_design / allegro_save_board to verify clean saves. Read cadence://docs/capture-dbo-guide or cadence://docs/allegro-skill-guide before writing non-trivial scripts.",
+				"instructions": "Universal MCP bridge for Cadence OrCAD Capture (Tcl/DBO) and Allegro PCB Editor (SKILL). Always call cadence_list_instances first, inspect before editing, back up .DSN/.brd files before modifying, and use capture_save_design / allegro_save_board to verify clean saves. Read cadence://docs/capture-dbo-guide or cadence://docs/allegro-skill-guide before writing non-trivial scripts. CRITICAL for OrCAD Capture: never pass \"NULL\" handles into DBO constructors (causes an immediate C++ crash that Tcl catch cannot intercept), and prefer native UI commands (OPage, PlaceWire, PlaceOffPage, PlaceRectangle) with GetIsMetric-aware coordinates (inches=dbo/100.0, metric mm=dbo*0.254) over raw DBO wire/off-page constructors.",
 			},
 		}
 

@@ -21,7 +21,7 @@
   - 仅监听 `127.0.0.1` 本地回环，绝不暴露到局域网。
   - 每次启动随机生成 256-bit 会话密钥（**无任何硬编码密钥**），采用 Challenge + HMAC-SHA256 双向校验。
   - 支持 `--readonly` 只读审计模式，以及修改前一键时间戳备份 `.DSN` / `.brd`。
-- **内置 Cadence 避坑知识库（MCP Resources）**：随二进制内置 OrCAD Capture DBO 与 Allegro SKILL 实战手册，让 AI 首次编写复杂脚本就能避开常见 SWIG 签名和保存坑。
+- **内置 Cadence 避坑知识库（MCP Resources）**：随二进制内置 OrCAD Capture DBO/UI 连线与 Allegro SKILL 实战手册（含 `NULL` 句柄防闪退、公制/英制坐标换算、`PlaceWire`/`PlaceOffPage` 锚点偏移、高亮审阅框、`DboSchematicNet` 连通性校验与 `SavePage` 强保存），让 AI 首次编写复杂脚本就能避开常见坑。
 
 ---
 

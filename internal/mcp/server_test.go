@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	assets "github.com/HappyZK/boomflow-cadence-mcp"
 	"github.com/HappyZK/boomflow-cadence-mcp/internal/protocol"
 )
 
@@ -133,5 +134,46 @@ func TestMCPServerInitializeToolsResourcesAndReadOnlyGuard(t *testing.T) {
 	// Verify capture_inspect worked
 	if !strings.Contains(lines[5], "DEMO.DSN") || strings.Contains(lines[5], `"isError":true`) {
 		t.Fatalf("expected capture_inspect success, got: %s", lines[5])
+	}
+}
+
+func TestVersionSyncAndEmbeddedCaptureKnowledge(t *testing.T) {
+	if ServerVersion != protocol.Version {
+		t.Fatalf("version mismatch: ServerVersion=%q protocol.Version=%q", ServerVersion, protocol.Version)
+	}
+	if !strings.Contains(assets.CaptureBridgeTCL, `variable version "`+protocol.Version+`"`) {
+		t.Fatalf("CaptureBridgeTCL version is not synced to %s", protocol.Version)
+	}
+	// Verify bridge runtime fixes
+	for _, want := range []string{
+		`if {$rc != 0 && $rc != 2}`,
+		`NewNetsIter`,
+		`pinNetById`,
+		`\"isMetric\":%d`,
+	} {
+		if !strings.Contains(assets.CaptureBridgeTCL, want) {
+			t.Fatalf("CaptureBridgeTCL missing expected fix %q", want)
+		}
+	}
+	if strings.Count(assets.CaptureBridgeTCL, `\"isMetric\":%d`) < 2 {
+		t.Fatalf("expected isMetric in both pages and page_summary/parts inspect scopes")
+	}
+	// Verify embedded Capture DBO engineering guide contains key crash-prevention & UI placement rules
+	for _, want := range []string{
+		"GetOffPageSymbol",
+		"DboNetSymbolToDboOffPageSymbol",
+		"PlaceOffPage",
+		"GetIsMetric",
+		"0.254",
+		"OFFPAGELEFT-L",
+		"OFFPAGELEFT-R",
+		"DboGraphicInstanceToDboGraphicBoxInst",
+		"DboGraphicBoxInst_sGetLineStyle",
+		"NewCommentGraphicsIter",
+		"NewNetsIter",
+	} {
+		if !strings.Contains(assets.CaptureDBOGuide, want) {
+			t.Fatalf("CaptureDBOGuide missing expected guidance %q", want)
+		}
 	}
 }

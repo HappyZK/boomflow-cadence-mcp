@@ -38,7 +38,7 @@ func (s *Server) buildTools() []ToolDef {
 		},
 		{
 			Name:        "capture_inspect",
-			Description: "Read-only inspection of an open OrCAD Capture design: list open designs, schematic pages, page summary, placed parts (with optional pin tables), or current UI selection.",
+			Description: "Read-only inspection of an open OrCAD Capture design: list open designs, schematic pages (with isMetric unit flag), page summary, placed parts (with optional pin tables resolved via DboSchematicNet), or current UI selection.",
 			ReadOnly:    true,
 			InputSchema: map[string]any{
 				"type": "object",
@@ -78,7 +78,7 @@ func (s *Server) buildTools() []ToolDef {
 		},
 		{
 			Name:        "capture_eval_tcl",
-			Description: "Execute arbitrary Tcl/DBO code inside the running OrCAD Capture main thread (UTF-8 safe). Returns the evaluated result, ::BoomFlowMCP::emit output, and full ::errorInfo on error. Back up the .DSN before mutating.",
+			Description: "Execute arbitrary Tcl/DBO code inside the running OrCAD Capture main thread (UTF-8 safe). Returns the evaluated result (including top-level return), ::BoomFlowMCP::emit output, and full ::errorInfo on error. Back up the .DSN before mutating, wrap multi-step code in a proc, guard all DBO handles against \"NULL\" (prevents C++ crash), and check cadence://docs/capture-dbo-guide for UI placement & metric/imperial unit rules.",
 			ReadOnly:    false,
 			InputSchema: map[string]any{
 				"type":     "object",

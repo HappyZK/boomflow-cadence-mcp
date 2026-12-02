@@ -167,7 +167,7 @@ claude mcp add boomflow-cadence -- "$env:LOCALAPPDATA\boomflow-cadence-mcp\bin\b
 
 | Resource / Prompt | Description |
 | :--- | :--- |
-| `cadence://docs/capture-dbo-guide` | OrCAD Capture Tcl/DBO API cheat sheet (Design Cache cloning, `ReplaceInst`, `SavePage`, coordinates, UTF-8) |
+| `cadence://docs/capture-dbo-guide` | OrCAD Capture Tcl/DBO & UI placement cheat sheet (NULL-handle crash prevention, `PlaceWire`/`PlaceOffPage` metric & imperial coordinates, highlight boxes, `DboSchematicNet` verification, Design Cache cloning, `ReplaceInst`, `SavePage`, UTF-8) |
 | `cadence://docs/allegro-skill-guide` | Allegro PCB SKILL `axl*` cheat sheet and safe mutation guidelines |
 | `cadence://docs/protocol` | Open wire protocol & security specification |
 | `capture_safe_edit_workflow` | Prompt template guiding AI through inspect -> backup -> edit -> verify -> save in OrCAD Capture |

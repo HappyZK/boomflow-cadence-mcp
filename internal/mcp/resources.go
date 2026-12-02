@@ -26,7 +26,7 @@ func (s *Server) buildResources() []ResourceDef {
 		{
 			URI:         "cadence://docs/capture-dbo-guide",
 			Name:        "OrCAD Capture Tcl/DBO Engineering Guide",
-			Description: "Battle-tested OrCAD Capture SWIG/DBO Tcl patterns and pitfalls (17.2/17.4/22.1/23.1+): package copying, ReplaceInst, pin renaming, SavePage+SaveDesign, coordinates, and UTF-8.",
+			Description: "Battle-tested OrCAD Capture SWIG/DBO & UI Tcl patterns and pitfalls (17.2/17.4/22.1/23.1+): NULL-handle crash prevention, PlaceWire/PlaceOffPage/PlaceRectangle with metric/imperial coordinates, highlight box styling, DboSchematicNet verification, Design Cache cloning, ReplaceInst, SavePage+SaveDesign, and UTF-8.",
 			MimeType:    "text/markdown",
 			Text:        assets.CaptureDBOGuide,
 		},
@@ -60,11 +60,11 @@ func (s *Server) buildPrompts() []PromptDef {
 
 Follow this safe OrCAD Capture workflow using boomflow-cadence-mcp:
 1. Call cadence_list_instances(app="capture") to confirm the target Capture instance and open .DSN path.
-2. Read cadence://docs/capture-dbo-guide if writing non-trivial DBO Tcl scripts.
-3. Call capture_inspect to inspect target schematic pages, parts, and pins before making any edits.
+2. Read cadence://docs/capture-dbo-guide if writing non-trivial DBO or UI placement Tcl scripts.
+3. Call capture_inspect to inspect target schematic pages (note isMetric), parts, and pins before making any edits.
 4. Call capture_backup_design to create a timestamped backup of the .DSN on disk.
-5. Apply edits cleanly via capture_eval_tcl or capture_run_script (UTF-8 safe).
-6. Call capture_inspect again (or run a read-only verification script) to confirm 0 mismatches and zero unintended changes.
+5. Apply edits cleanly via capture_eval_tcl or capture_run_script (UTF-8 safe): wrap logic in a proc, guard all DBO handles against "NULL", and use native UI placement commands (OPage/PlaceWire/PlaceOffPage/PlaceRectangle) with GetIsMetric-aware coordinates for wiring edits.
+6. Call capture_inspect again (or run a read-only DboSchematicNet verification script) to confirm 0 mismatches and zero unintended changes.
 7. Call capture_save_design and verify designOK=1 and remainingModifiedPages=[].`, args["goal"])
 			},
 		},
