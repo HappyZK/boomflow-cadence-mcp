@@ -2,7 +2,6 @@ package installer
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -10,6 +9,7 @@ import (
 
 	assets "github.com/HappyZK/boomflow-cadence-mcp"
 	"github.com/HappyZK/boomflow-cadence-mcp/internal/protocol"
+	"github.com/HappyZK/boomflow-cadence-mcp/internal/updater"
 )
 
 const (
@@ -164,7 +164,8 @@ func Install(includeSystemCaptureDir bool) (InstallResult, error) {
 		return res, err
 	}
 
-	// 1. Copy current executable into managed bin dir (unless already running from there)
+	// 1. Copy current executable into managed bin dir (unless already running from there).
+	// Uses .old rename fallback so upgrading succeeds even while an MCP client holds the old .exe open on Windows.
 	exePath, err := os.Executable()
 	if err != nil {
 		return res, err
@@ -172,7 +173,7 @@ func Install(includeSystemCaptureDir bool) (InstallResult, error) {
 	exePath, _ = filepath.Abs(exePath)
 	managedBin := filepath.Join(binDir, filepath.Base(exePath))
 	if !strings.EqualFold(filepath.Clean(exePath), filepath.Clean(managedBin)) {
-		if err := copyFile(exePath, managedBin); err != nil {
+		if err := updater.ReplaceExecutable(managedBin, exePath); err != nil {
 			res.Warnings = append(res.Warnings, fmt.Sprintf("could not copy binary to %s (using current path): %v", managedBin, err))
 			managedBin = exePath
 		}
@@ -321,30 +322,6 @@ func stripMarkedBlock(content string) string {
 		return before + "\n"
 	}
 	return before + "\n\n" + after
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-
-	tmp := dst + ".tmp"
-	out, err := os.Create(tmp)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		_ = out.Close()
-		_ = os.Remove(tmp)
-		return err
-	}
-	if err := out.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return os.Rename(tmp, dst)
 }
 
 // ClientConfigJSON renders a ready-to-paste MCP server entry for Claude Desktop / Cursor / Antigravity / Codex.

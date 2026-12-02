@@ -2,6 +2,45 @@
 
 All notable changes to `boomflow-cadence-mcp` are documented in this file.
 
+## [v0.2.0] - 2026-12-02
+
+### OTA Update Detection & Secure Self-Update (`boomflow-cadence-mcp update`)
+
+- **Zero-rate-limit automatic update checks (24h cached, offline-friendly)**:
+  - Discovers the latest GitHub Release via `HEAD /releases/latest` redirect (completely avoiding unauthenticated GitHub REST API 60 req/hr rate limits).
+  - Caches check results in `%LOCALAPPDATA%\boomflow-cadence-mcp\update_check.json` for 24 hours, runs asynchronously with a 3-second timeout, silently skips in offline/air-gapped environments, and supports opt-out via `BOOMFLOW_MCP_NO_UPDATE_CHECK=1` as well as custom mirror/proxy URLs via `BOOMFLOW_MCP_RELEASE_BASE_URL`.
+- **Automatic update & bridge-drift notifications across MCP & CLI**:
+  - `cadence_list_instances` now includes `serverVersion`, surfaces `updateAvailable` (from local cache without blocking) when a newer release exists, and emits **offline bridge version drift warnings** whenever a live OrCAD Capture instance is running an older `capture_mcp_bridge.tcl` than the MCP server binary.
+  - `boomflow-cadence-mcp doctor` and `version` report available updates and bridge version mismatches.
+- **One-command SHA-256 verified self-update (`boomflow-cadence-mcp update`)**:
+  - Downloads `SHA256SUMS.txt` and `boomflow-cadence-mcp-windows-amd64.exe`, strictly verifies SHA-256 integrity before touching any local file, and rejects corrupted/tampered downloads.
+  - **Windows locked-binary safe swap**: Atomically renames running/locked `.exe` files aside to `*.old` before moving the new binary into place (with automatic `.old` cleanup on next launch) — also applied to `boomflow-cadence-mcp install`.
+  - **Automatic bridge refresh & live Capture hot-reload**: Invokes the newly installed binary's `install` command to extract updated Capture/Allegro bridge scripts, then automatically hot-reloads any running OrCAD Capture bridge instances (`v0.1.1+`) without restarting Capture.
+  - Supports `--check`, `--force`, `--version <tag>`, `--no-reload`, and `--json`.
+- **Release checksums**: GitHub Actions release pipeline now generates and publishes `SHA256SUMS.txt` alongside every release binary and zip archive.
+
+### 中文更新说明
+
+- **轻量级自动更新检测（24 小时缓存、离线友好、不触发 GitHub API 限流）**：
+  - 通过 `HEAD /releases/latest` 跳转头获取最新版本号，彻底绕开 GitHub 未认证 API 60 次/小时限流。
+  - 结果缓存至 `%LOCALAPPDATA%\boomflow-cadence-mcp\update_check.json`（24 小时有效），后台异步检查（3 秒超时），断网或企业内网环境静默跳过；支持通过 `BOOMFLOW_MCP_NO_UPDATE_CHECK=1` 关闭检查，或通过 `BOOMFLOW_MCP_RELEASE_BASE_URL` 配置国内镜像/代理地址。
+- **MCP 与 CLI 多处主动提醒（含离线桥接版本漂移检测）**：
+  - `cadence_list_instances` 新增返回 `serverVersion`、无阻塞的 `updateAvailable` 新版本提醒，以及**离线桥接版本漂移告警**（当运行中的 Capture 桥接版本低于 MCP 主程序时立即提醒升级热重载）。
+  - `boomflow-cadence-mcp doctor` 与 `version` 同步展示更新状态与桥接版本差异。
+- **一键安全自更新命令 `boomflow-cadence-mcp update`**：
+  - 每次 GitHub Release 自动生成并附带 `SHA256SUMS.txt`；`update` 下载新版二进制后**强制校验 SHA-256**，校验不通过立即中止。
+  - **Windows 运行中文件锁无痛替换**：采用 `.old` 重命名原子替换策略（并同步增强 `install`），即使 MCP 客户端正占用旧版 `.exe` 也可安全替换，并在下次启动时自动清理 `.old`。
+  - **自动刷新桥接并热重载运行中的 Capture**：替换完成后自动调用新版执行 `install` 释放最新 Tcl/SKILL 桥接脚本，并对已运行的 OrCAD Capture 实例自动热重载，**无需重启 Capture**（仅需重启/重载 MCP 客户端激活新版服务）。
+  - 支持 `--check`（仅检查）、`--force`（强制重装）、`--version vX.Y.Z`（指定版本）、`--no-reload` 与 `--json`。
+
+### Upgrade Notes / 升级提示
+
+- **First-time upgrade from v0.1.0 / v0.1.1 to v0.2.0**: Download `boomflow-cadence-mcp-windows-amd64.exe` from this release and run `boomflow-cadence-mcp.exe install` once (earlier releases did not yet include `SHA256SUMS.txt` or the `update` subcommand).
+- **All future releases (v0.2.0+)**: Simply run `boomflow-cadence-mcp.exe update` to check, verify SHA-256, update the binary, refresh bridges, and hot-reload Capture in one command.
+
+- **从 v0.1.0 / v0.1.1 升级到 v0.2.0**：请先手动下载本版本 `boomflow-cadence-mcp-windows-amd64.exe` 并运行一次 `boomflow-cadence-mcp.exe install`（旧版本尚无 `update` 命令与 `SHA256SUMS.txt`）。
+- **从 v0.2.0 起的所有后续版本**：直接运行 `boomflow-cadence-mcp.exe update` 即可一键完成 SHA-256 校验、二进制替换、桥接更新与 Capture 热重载。
+
 ## [v0.1.1] - 2026-12-02
 
 ### OrCAD Capture Bridge Fixes (`capture_mcp_bridge.tcl`)

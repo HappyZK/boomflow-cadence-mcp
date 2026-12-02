@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/HappyZK/boomflow-cadence-mcp/internal/protocol"
+	"github.com/HappyZK/boomflow-cadence-mcp/internal/updater"
 )
 
 type ToolDef struct {
@@ -354,14 +355,31 @@ func (s *Server) toolListInstances(ctx context.Context, args map[string]any) (an
 		return nil, err
 	}
 	out := make([]protocol.PublicInstance, 0, len(instances))
+	var warnings []string
 	for _, inst := range instances {
 		out = append(out, inst.Public())
+		if strings.EqualFold(inst.App, "capture") && inst.BridgeVersion != "" && updater.CompareVersions(protocol.Version, inst.BridgeVersion) > 0 {
+			warnings = append(warnings, fmt.Sprintf(
+				"Capture bridge on 127.0.0.1:%d is v%s (< MCP server v%s). Run 'boomflow-cadence-mcp install' and re-source capture_mcp_bridge.tcl to hot-reload.",
+				inst.Port, inst.BridgeVersion, protocol.Version,
+			))
+		}
 	}
-	return map[string]any{
-		"count":     len(out),
-		"instances": out,
-		"readOnly":  s.opts.ReadOnly,
-	}, nil
+	res := map[string]any{
+		"serverVersion": protocol.Version,
+		"count":         len(out),
+		"instances":     out,
+		"readOnly":      s.opts.ReadOnly,
+	}
+	if len(warnings) > 0 {
+		res["warnings"] = warnings
+	}
+	if !s.opts.DisableUpdateCheck && !updater.IsDisabled() {
+		if chk := updater.ReadCachedCheck(updater.CacheTTL); chk != nil && chk.UpdateAvailable {
+			res["updateAvailable"] = chk
+		}
+	}
+	return res, nil
 }
 
 func (s *Server) toolCaptureInspect(ctx context.Context, args map[string]any) (any, error) {

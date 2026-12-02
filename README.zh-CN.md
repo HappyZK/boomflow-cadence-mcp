@@ -21,6 +21,7 @@
   - 仅监听 `127.0.0.1` 本地回环，绝不暴露到局域网。
   - 每次启动随机生成 256-bit 会话密钥（**无任何硬编码密钥**），采用 Challenge + HMAC-SHA256 双向校验。
   - 支持 `--readonly` 只读审计模式，以及修改前一键时间戳备份 `.DSN` / `.brd`。
+- **内置 OTA 版本提醒与一键安全自更新**：后台异步检测新版本（24 小时本地缓存、绕开 GitHub API 限流、离线/内网静默跳过），在 `cadence_list_instances` 与 `doctor` 中提示新版及桥接版本漂移；运行 `boomflow-cadence-mcp.exe update` 即可完成 **SHA-256 强校验**、Windows 运行中 `.exe` 无锁替换与 Capture 桥接热重载。
 - **内置 Cadence 避坑知识库（MCP Resources）**：随二进制内置 OrCAD Capture DBO/UI 连线与 Allegro SKILL 实战手册（含 `NULL` 句柄防闪退、公制/英制坐标换算、`PlaceWire`/`PlaceOffPage` 锚点偏移、高亮审阅框、`DboSchematicNet` 连通性校验与 `SavePage` 强保存），让 AI 首次编写复杂脚本就能避开常见坑。
 
 ---
@@ -89,10 +90,16 @@
   skill load("C:/Users/<你的用户名>/AppData/Local/boomflow-cadence-mcp/bridges/allegro_mcp_bridge.il")
   ```
 
-运行健康检查确认连接正常：
+运行健康检查或一键升级到最新版本：
 ```powershell
 %LOCALAPPDATA%\boomflow-cadence-mcp\bin\boomflow-cadence-mcp.exe doctor
+%LOCALAPPDATA%\boomflow-cadence-mcp\bin\boomflow-cadence-mcp.exe update --check
+%LOCALAPPDATA%\boomflow-cadence-mcp\bin\boomflow-cadence-mcp.exe update
 ```
+
+> **内网/镜像配置**：
+> - 设置环境变量 `BOOMFLOW_MCP_NO_UPDATE_CHECK=1` 可完全关闭自动更新检测。
+> - 设置环境变量 `BOOMFLOW_MCP_RELEASE_BASE_URL` 可指定自定义 GitHub 镜像或代理前缀。
 
 ### 3. 配置 MCP 客户端
 

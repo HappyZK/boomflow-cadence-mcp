@@ -16,7 +16,7 @@
 # ==============================================================================
 
 namespace eval ::BoomFlowMCP {
-    variable version "0.1.1"
+    variable version "0.2.0"
     variable protocolVersion "1"
     if {![info exists started]} { variable started 0 }
     if {![info exists serverSock]} { variable serverSock "" }

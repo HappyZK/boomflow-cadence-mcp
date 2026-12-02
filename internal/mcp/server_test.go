@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	assets "github.com/HappyZK/boomflow-cadence-mcp"
 	"github.com/HappyZK/boomflow-cadence-mcp/internal/protocol"
+	"github.com/HappyZK/boomflow-cadence-mcp/internal/updater"
 )
 
 func TestMCPServerInitializeToolsResourcesAndReadOnlyGuard(t *testing.T) {
@@ -54,7 +56,7 @@ func TestMCPServerInitializeToolsResourcesAndReadOnlyGuard(t *testing.T) {
 				}
 				switch req.Command {
 				case "ping":
-					_, _ = c.Write([]byte(`{"id":"` + req.ID + `","status":"OK","result":{"pong":true,"designs":["D:\\Mock\\DEMO.DSN"]}}` + "\n"))
+					_, _ = c.Write([]byte(`{"id":"` + req.ID + `","status":"OK","result":{"pong":true,"bridgeVersion":"0.1.0","designs":["D:\\Mock\\DEMO.DSN"]}}` + "\n"))
 				case "inspect":
 					_, _ = c.Write([]byte(`{"id":"` + req.ID + `","status":"OK","result":{"scope":"designs","designs":[{"name":"D:\\Mock\\DEMO.DSN","isModified":false}]}}` + "\n"))
 				}
@@ -85,6 +87,19 @@ func TestMCPServerInitializeToolsResourcesAndReadOnlyGuard(t *testing.T) {
 		`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"capture_eval_tcl","arguments":{"code":"puts hi"}}}`,
 		`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"capture_inspect","arguments":{"scope":"designs"}}}`,
 	}, "\n") + "\n"
+
+	// Seed a fresh update cache so cadence_list_instances surfaces updateAvailable without hitting the internet
+	t.Setenv(updater.EnvNoUpdateCheck, "")
+	cacheData, _ := json.Marshal(updater.CheckResult{
+		CurrentVersion:  "0.1.0",
+		LatestVersion:   "9.9.9",
+		UpdateAvailable: true,
+		ReleaseURL:      "https://github.com/HappyZK/boomflow-cadence-mcp/releases/tag/v9.9.9",
+		CheckedAt:       time.Now().Unix(),
+	})
+	if err := os.WriteFile(updater.CacheFilePath(), cacheData, 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	var out bytes.Buffer
 	srv := NewServer(Options{
@@ -126,6 +141,13 @@ func TestMCPServerInitializeToolsResourcesAndReadOnlyGuard(t *testing.T) {
 	}
 	if !strings.Contains(lines[3], "capture-9999-mock") {
 		t.Fatalf("expected mock capture instance in response: %s", lines[3])
+	}
+	// Verify updateAvailable and outdated bridge version drift warning are both surfaced
+	if !strings.Contains(lines[3], `updateAvailable`) || !strings.Contains(lines[3], "9.9.9") {
+		t.Fatalf("expected updateAvailable notification in cadence_list_instances: %s", lines[3])
+	}
+	if !strings.Contains(lines[3], "Capture bridge") || !strings.Contains(lines[3], "0.1.0") {
+		t.Fatalf("expected outdated bridge warning in cadence_list_instances: %s", lines[3])
 	}
 	// Verify --readonly blocked capture_eval_tcl
 	if !strings.Contains(lines[4], `"isError":true`) || !strings.Contains(lines[4], "--readonly") {

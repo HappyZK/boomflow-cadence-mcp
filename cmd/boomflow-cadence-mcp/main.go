@@ -5,19 +5,24 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/HappyZK/boomflow-cadence-mcp/internal/installer"
 	"github.com/HappyZK/boomflow-cadence-mcp/internal/mcp"
 	"github.com/HappyZK/boomflow-cadence-mcp/internal/protocol"
 	"github.com/HappyZK/boomflow-cadence-mcp/internal/relay"
+	"github.com/HappyZK/boomflow-cadence-mcp/internal/updater"
 )
 
 func main() {
+	updater.CleanupOldBinaries()
+
 	args := os.Args[1:]
 	cmd := "serve"
 	subArgs := args
@@ -35,12 +40,14 @@ func main() {
 		runInstall(subArgs)
 	case "uninstall":
 		runUninstall()
+	case "update", "upgrade":
+		runUpdate(subArgs)
 	case "list":
 		runList(subArgs)
 	case "doctor":
 		runDoctor()
 	case "version", "-v", "--version":
-		fmt.Printf("boomflow-cadence-mcp %s (protocol v%s)\n", protocol.Version, protocol.ProtocolVersion)
+		runVersion()
 	case "help", "-h", "--help":
 		printUsage()
 	default:
@@ -56,9 +63,10 @@ func printUsage() {
 Usage:
   boomflow-cadence-mcp [serve] [--readonly]     Run the MCP stdio server (default)
   boomflow-cadence-mcp install [--system]       Auto-install Capture & Allegro universal bridges
+  boomflow-cadence-mcp update [--check|--force] Check or self-update binary & Cadence bridges (SHA-256 verified)
   boomflow-cadence-mcp uninstall                Remove installed Cadence autoload hooks
   boomflow-cadence-mcp list [--json]            List running OrCAD Capture / Allegro instances
-  boomflow-cadence-mcp doctor                   Check Cadence environment, bridges & MCP config
+  boomflow-cadence-mcp doctor                   Check Cadence environment, bridges, updates & MCP config
   boomflow-cadence-mcp relay [flags]            Internal IPC<->TCP relay spawned by Allegro SKILL
   boomflow-cadence-mcp version                  Print version information
 `, protocol.Version)
@@ -224,11 +232,123 @@ func runDoctor() {
 	instances, _ := protocol.ListInstances(context.Background(), "", true, false)
 	fmt.Printf("\nLive bridge instances: %d\n", len(instances))
 	for _, inst := range instances {
-		fmt.Printf("  - [%s] %s:%d pid=%d latency=%dms designs=%v\n",
-			inst.App, inst.Host, inst.Port, inst.PID, inst.LatencyMs, inst.Designs)
+		fmt.Printf("  - [%s] %s:%d pid=%d bridge=v%s latency=%dms designs=%v\n",
+			inst.App, inst.Host, inst.Port, inst.PID, inst.BridgeVersion, inst.LatencyMs, inst.Designs)
+		if strings.EqualFold(inst.App, "capture") && inst.BridgeVersion != "" && updater.CompareVersions(protocol.Version, inst.BridgeVersion) > 0 {
+			fmt.Printf("    ! Capture bridge v%s is older than binary v%s — run 'boomflow-cadence-mcp install' and re-source capture_mcp_bridge.tcl\n",
+				inst.BridgeVersion, protocol.Version)
+		}
+	}
+
+	if !updater.IsDisabled() {
+		chkCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		chk, err := updater.CheckForUpdate(chkCtx, "", false, &http.Client{Timeout: 3 * time.Second})
+		cancel()
+		if err == nil && chk != nil {
+			if chk.UpdateAvailable {
+				fmt.Printf("\nUpdate available: v%s -> v%s\n", chk.CurrentVersion, chk.LatestVersion)
+				fmt.Printf("  Release notes : %s\n", chk.ReleaseURL)
+				fmt.Println("  Upgrade       : boomflow-cadence-mcp update")
+			} else {
+				fmt.Printf("\nVersion check: up to date (v%s)\n", chk.CurrentVersion)
+			}
+		}
 	}
 
 	exePath, _ := os.Executable()
 	fmt.Println("\nSample MCP client config:")
 	fmt.Println(installer.ClientConfigJSON(exePath))
+}
+
+func runVersion() {
+	fmt.Printf("boomflow-cadence-mcp %s (protocol v%s)\n", protocol.Version, protocol.ProtocolVersion)
+	if !updater.IsDisabled() {
+		if chk := updater.ReadCachedCheck(updater.CacheTTL); chk != nil && chk.UpdateAvailable {
+			fmt.Printf("Update available: v%s -> v%s (run 'boomflow-cadence-mcp update')\n", chk.CurrentVersion, chk.LatestVersion)
+		}
+	}
+}
+
+func runUpdate(args []string) {
+	fs := flag.NewFlagSet("update", flag.ExitOnError)
+	checkOnly := fs.Bool("check", false, "Only check for updates without downloading or modifying files")
+	force := fs.Bool("force", false, "Re-download and reinstall even if already on the latest version")
+	targetVer := fs.String("version", "", "Install a specific release tag (e.g. v0.2.0)")
+	noReload := fs.Bool("no-reload", false, "Skip auto-reloading running OrCAD Capture bridge instances")
+	asJSON := fs.Bool("json", false, "Output result as JSON")
+	_ = fs.Parse(args)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if *checkOnly && strings.TrimSpace(*targetVer) == "" {
+		chkCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		chk, err := updater.CheckForUpdate(chkCtx, "", true, &http.Client{Timeout: 15 * time.Second})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Update check failed: %v\n", err)
+			os.Exit(1)
+		}
+		if *asJSON {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			_ = enc.Encode(chk)
+			return
+		}
+		if chk.UpdateAvailable {
+			fmt.Printf("Update available: v%s -> v%s\n", chk.CurrentVersion, chk.LatestVersion)
+			fmt.Printf("  Release : %s\n", chk.ReleaseURL)
+			fmt.Println("  Upgrade : boomflow-cadence-mcp update")
+		} else {
+			fmt.Printf("Already up to date (v%s; latest is v%s).\n", chk.CurrentVersion, chk.LatestVersion)
+		}
+		return
+	}
+
+	progressOut := os.Stdout
+	if *asJSON {
+		progressOut = os.Stderr
+	}
+	res, err := updater.SelfUpdate(ctx, updater.UpdateOptions{
+		TargetVersion: *targetVer,
+		Force:         *force,
+		DryRun:        *checkOnly,
+		SkipHotReload: *noReload,
+		Out:           progressOut,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Update failed: %v\n", err)
+		os.Exit(1)
+	}
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(res)
+		return
+	}
+	if !res.Updated {
+		if *checkOnly {
+			fmt.Printf("Dry-run: update available v%s -> v%s (%s)\n", res.PreviousVersion, res.NewVersion, res.ReleaseURL)
+		} else {
+			fmt.Printf("Already up to date (v%s; latest is v%s). Pass --force to reinstall.\n", res.PreviousVersion, res.NewVersion)
+		}
+		return
+	}
+
+	fmt.Printf("\nUpdated boomflow-cadence-mcp: v%s -> v%s\n", res.PreviousVersion, res.NewVersion)
+	fmt.Printf("  Release : %s\n", res.ReleaseURL)
+	fmt.Printf("  SHA-256 : %s\n", res.SHA256)
+	for _, p := range res.ReplacedPaths {
+		fmt.Printf("  Binary  : %s\n", p)
+	}
+	if len(res.HotReloaded) > 0 {
+		fmt.Println("  Hot-reloaded running Capture bridge(s):")
+		for _, h := range res.HotReloaded {
+			fmt.Printf("    - %s\n", h)
+		}
+	}
+	for _, w := range res.Warnings {
+		fmt.Printf("  ! %s\n", w)
+	}
+	fmt.Println("\nRestart/reload your MCP client (Claude / Cursor / Antigravity / Windsurf) to activate the new MCP server binary.")
 }

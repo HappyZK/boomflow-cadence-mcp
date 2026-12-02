@@ -27,6 +27,7 @@
   - Generates a **random 256-bit per-session secret token** (no hardcoded credentials!) with Challenge + HMAC-SHA256 authentication.
   - Supports `--readonly` mode for safe auditing/review sessions.
   - Built-in `.DSN` and `.brd` timestamped backup tools.
+- **Built-in OTA Update Check & One-Command Self-Update**: Automatically notifies about newer releases (24h cached, offline-safe, zero GitHub API rate limit) and bridge version drift in `cadence_list_instances` / `doctor`. Upgrade anytime via `boomflow-cadence-mcp.exe update` with strict `SHA256SUMS.txt` verification, Windows locked-`.exe` atomic swap, and automatic live Capture bridge hot-reload.
 - **Built-in Cadence Engineering Knowledge (MCP Resources)**: Ships embedded OrCAD Capture DBO and Allegro SKILL cheat sheets (`cadence://docs/capture-dbo-guide`, `cadence://docs/allegro-skill-guide`) so AI models avoid common SWIG/DBO and SKILL pitfalls on the first try.
 
 ---
@@ -106,11 +107,17 @@ This automatically:
 >   skill load("C:/Users/<YourUser>/AppData/Local/boomflow-cadence-mcp/bridges/allegro_mcp_bridge.il")
 >   ```
 
-Verify live connectivity at any time:
+Verify live connectivity or upgrade to the latest release at any time:
 ```powershell
 %LOCALAPPDATA%\boomflow-cadence-mcp\bin\boomflow-cadence-mcp.exe doctor
 %LOCALAPPDATA%\boomflow-cadence-mcp\bin\boomflow-cadence-mcp.exe list
+%LOCALAPPDATA%\boomflow-cadence-mcp\bin\boomflow-cadence-mcp.exe update --check
+%LOCALAPPDATA%\boomflow-cadence-mcp\bin\boomflow-cadence-mcp.exe update
 ```
+
+> **Air-gapped / custom mirror options**:
+> - Set `BOOMFLOW_MCP_NO_UPDATE_CHECK=1` to disable automatic background update checks completely.
+> - Set `BOOMFLOW_MCP_RELEASE_BASE_URL=https://<your-mirror>/HappyZK/boomflow-cadence-mcp` to use a custom GitHub mirror or proxy.
 
 ### 3. Configure Your AI / MCP Client
 
